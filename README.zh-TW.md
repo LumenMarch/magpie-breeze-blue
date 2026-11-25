@@ -6,7 +6,7 @@
 
 - provider id：`breeze`
 - 顯示名稱：`BreezeBlue`
-- 模型：`breeze-tts-2`（顯示名稱 `Breeze TTS 2`，輸入 `text`、輸出 `audio`）
+- 模型：從 Breeze 的 `/v1/models` 列出（目前為 `breeze-tts-2` 和 `breeze-tts-2-multilingual`），各自為 `text` 輸入、`audio` 輸出；沒有 API 金鑰或廠商清單無法讀取（請求失敗、非 2xx、無法解析或為空）時回退到 `breeze-tts-2` 宣告
 - 介面文案：`en` / `zh` / `zh-TW` / `ja` / `de`，其他語言回退英文
 - 連網目標只有 `https://api.breeze.blue`
 - 圖示：`magpie.icon` 指向 BreezeBlue 官方 `https://breezeblue.ai/favicon.png`，不打包進本專案；圖示版權歸 BreezeBlue，如官方不希望第三方使用，可刪除該欄位或換回自繪圖示。
@@ -54,13 +54,14 @@ curl http://127.0.0.1:3425/v1/audio/speech \
 
 | 欄位 | 必填 | 預設 | 說明 |
 | --- | --- | --- | --- |
+| `model` | 是 | — | 模型 ID，例如 `breeze/breeze-tts-2-multilingual`；去掉 `provider/` 前綴後，其餘部分作為 Breeze 的 `model_id` 送出 |
 | `input` | 是 | — | 要朗讀的文字；空白字串會回傳 400 |
 | `voice` | 是 | — | Breeze 音色 ID，例如 `voc_...`；會作為 URL path 段編碼 |
 | `response_format` | 否 | `mp3` | 見 3.2 的格式對應；未知值按 `mp3` |
 | `speed` | 否 | `1` | 夾取到 0.5–2；等於 1 時不送出 |
 | `instructions` | 否 | 不送出 | 語氣/情緒指令 |
 | `language_code` | 否 | `zh` | Breeze 擴充欄位，兩位 ISO 639-1 代碼 |
-| `model_id` | 否 | `breeze-tts-2` | Breeze 擴充欄位 |
+| `model_id` | 否 | 取自 `model` | Breeze 擴充欄位；優先於 `model` |
 | `guidance_scale` | 否 | `1` | Breeze 擴充欄位，夾取到 1–10；等於 1 時不送出 |
 | `use_speaker_boost` | 否 | `false` | Breeze 擴充欄位；僅當值為 `true` 時送出 |
 
@@ -120,7 +121,7 @@ Breeze 回傳 `{code, detail, error}` 時，外掛保留 HTTP 狀態，並轉換
 
 ## 5. 網路與安全
 
-- 外掛只存取 `https://api.breeze.blue`：`/v1/text-to-speech/{voice_id}` 和 `/v1/balance`。
+- 外掛只存取 `https://api.breeze.blue`：`/v1/text-to-speech/{voice_id}`、`/v1/models` 和 `/v1/balance`。
 - 自訂 `fetch` 只處理 `/v1/audio/speech`，其他路徑直接回傳 JSON 錯誤，不會轉發到 Breeze。
 - 發往 Breeze 的請求只帶 Breeze 的 `xi-api-key`；不會轉發 Magpie 收到的 `authorization` 等請求標頭。
 - API Key 不會出現在日誌、錯誤訊息或回應內容中。

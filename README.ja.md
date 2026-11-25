@@ -6,7 +6,7 @@
 
 - provider id: `breeze`
 - 表示名: `BreezeBlue`
-- モデル: `breeze-tts-2`（表示名 `Breeze TTS 2`、入力 `text`、出力 `audio`）
+- モデル: Breeze の `/v1/models` から列挙（現在は `breeze-tts-2` と `breeze-tts-2-multilingual`）、各々 `text` 入力と `audio` 出力。API キーがない場合、またはベンダーの一覧を取得できない場合（リクエスト失敗、非 2xx、解析不能、空）は `breeze-tts-2` 宣言にフォールバック
 - UI 文言: `en` / `zh` / `zh-TW` / `ja` / `de`、それ以外は英語
 - ネットワーク接続先: `https://api.breeze.blue` のみ
 - アイコン: `magpie.icon` は BreezeBlue 公式の `https://breezeblue.ai/favicon.png` を指します。本プロジェクトには同梱しません。アイコンの権利は BreezeBlue に帰属します。公式が第三者利用を望まない場合は、このフィールドを削除するか独自アイコンに差し替えてください。
@@ -54,13 +54,14 @@ curl http://127.0.0.1:3425/v1/audio/speech \
 
 | フィールド | 必須 | 既定値 | 説明 |
 | --- | --- | --- | --- |
+| `model` | はい | — | モデル ID（例: `breeze/breeze-tts-2-multilingual`）。`provider/` 前置きを外した残りが Breeze の `model_id` として送信されます |
 | `input` | はい | — | 読み上げるテキスト。空白文字列は 400 |
 | `voice` | はい | — | Breeze の音声 ID（例: `voc_...`）。URL パスとしてエンコード |
 | `response_format` | いいえ | `mp3` | 3.2 の対応表を参照。不明な値は `mp3` |
 | `speed` | いいえ | `1` | 0.5–2 に丸められる。1 のときは送信しない |
 | `instructions` | いいえ | 送信しない | 口調や感情の指示 |
 | `language_code` | いいえ | `zh` | Breeze 拡張フィールド。ISO 639-1 の 2 文字コード |
-| `model_id` | いいえ | `breeze-tts-2` | Breeze 拡張フィールド |
+| `model_id` | いいえ | `model` から | Breeze 拡張フィールド。`model` より優先 |
 | `guidance_scale` | いいえ | `1` | Breeze 拡張フィールド。1–10 に丸められる。1 のときは送信しない |
 | `use_speaker_boost` | いいえ | `false` | Breeze 拡張フィールド。`true` のときだけ送信 |
 
@@ -120,7 +121,7 @@ Breeze が `{code, detail, error}` を返した場合、プラグインは HTTP 
 
 ## 5. ネットワークとセキュリティ
 
-- プラグインが接続するのは `https://api.breeze.blue` の `/v1/text-to-speech/{voice_id}` と `/v1/balance` だけです。
+- プラグインが接続するのは `https://api.breeze.blue` の `/v1/text-to-speech/{voice_id}`、`/v1/models`、`/v1/balance` だけです。
 - カスタム `fetch` は `/v1/audio/speech` だけを処理します。それ以外のパスは JSON エラーを返し、Breeze へ転送しません。
 - Breeze へのリクエストには Breeze の `xi-api-key` だけを付けます。Magpie が受け取った `authorization` などのヘッダーは転送しません。
 - API キーはログ、エラーメッセージ、レスポンス本文に現れません。

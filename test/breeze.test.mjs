@@ -15,6 +15,7 @@ import {
   MIN_SPEED,
   breezeBalance,
   breezeErrorMessage,
+  breezeModels,
   breezeSpeech,
   buildSpeechRequest,
   clampGuidanceScale,
@@ -27,6 +28,10 @@ import {
 import breezePlugin from '../index.mjs'
 
 const AUDIO_BYTES = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00])
+const AUDIO_CAPABILITIES = {
+  input: { text: true, image: false, audio: false, video: false, pdf: false },
+  output: { text: false, image: false, audio: true, video: false, pdf: false },
+}
 
 function audioResponse({ status = 200, type = 'audio/mpeg', body = AUDIO_BYTES } = {}) {
   return new Response(body, { status, headers: { 'content-type': type } })
@@ -269,6 +274,28 @@ test('createBreezeSpeechFetch 只转发 POST /audio/speech', async () => {
   assert.equal(fake.calls.length, 1)
 })
 
+test('createBreezeSpeechFetch 把请求的 model 映射为 Breeze 的 model_id', async () => {
+  const fake = recorder(() => audioResponse())
+  const fetch = createBreezeSpeechFetch('brz_key', fake.fetch)
+
+  await fetch('https://api.breeze.blue/v1/audio/speech', {
+    method: 'POST',
+    body: JSON.stringify({ model: 'breeze-tts-2-multilingual', input: 'Hello', voice: 'voc_test' }),
+  })
+  assert.equal(JSON.parse(fake.calls[0].init.body).model_id, 'breeze-tts-2-multilingual')
+
+  await fetch('https://api.breeze.blue/v1/audio/speech', {
+    method: 'POST',
+    body: JSON.stringify({
+      model: 'breeze/breeze-tts-2',
+      model_id: 'breeze-tts-2-multilingual',
+      input: 'Hello',
+      voice: 'voc_test',
+    }),
+  })
+  assert.equal(JSON.parse(fake.calls[1].init.body).model_id, 'breeze-tts-2-multilingual')
+})
+
 test('余额窗口名和单位使用 Magpie 的英文规范名', () => {
   assert.equal(BALANCE_NAME, 'Balance')
   assert.equal(BALANCE_UNIT, 'Credits')
@@ -351,7 +378,7 @@ test('插件 config 声明 breeze provider 和 audio 模型', async () => {
   const model = provider.models['breeze-tts-2']
   assert.equal(model.name, 'Breeze TTS 2')
   assert.deepEqual(model.modalities, { input: ['text'], output: ['audio'] })
-  assert.deepEqual(model.capabilities, { input: { text: true }, output: { audio: true } })
+  assert.deepEqual(model.capabilities, AUDIO_CAPABILITIES)
   assert.deepEqual(model.limit, { context: 1000, output: 0 })
   assert.equal(model.tool_call, false)
 
@@ -368,10 +395,7 @@ test('插件 config 声明 breeze provider 和 audio 模型', async () => {
   })
 
   const fallback = await hooks.provider.models()
-  assert.deepEqual(
-    fallback['breeze-tts-2'].capabilities,
-    { input: { text: true }, output: { audio: true } },
-  )
+  assert.deepEqual(fallback['breeze-tts-2'].capabilities, AUDIO_CAPABILITIES)
 })
 
 test('插件 config 保留用户已有设置和额外模型', async () => {
@@ -462,6 +486,112 @@ test('auth.usage 失败不抛到 Magpie 外层', async () => {
     })
     assert.deepEqual(noAuth.windows, [])
     assert.match(noAuth.error, /no auth/)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('provider.models 用厂商列表替换配置声明', async () => {
+  const original = globalThis.fetch
+  const fake = recorder(() => jsonResponse([
+    { model_id: 'breeze-tts-2', name: 'Breeze TTS 2' },
+    { model_id: 'breeze-tts-2-multilingual', name: 'Breeze TTS 2 Multilingual' },
+    { model_id: '  ', name: '空 id' },
+    { name: '没有 model_id' },
+  ]))
+  globalThis.fetch = fake.fetch
+  try {
+    const hooks = await breezePlugin()
+    const config = { provider: {} }
+    await hooks.config(config)
+    const given = config.provider.breeze.models
+
+    const result = await hooks.provider.models(
+      { models: given },
+      { auth: { type: 'api', key: 'brz_models_key' } },
+    )
+
+    assert.deepEqual(Object.keys(result), ['breeze-tts-2', 'breeze-tts-2-multilingual'])
+    assert.equal(result['breeze-tts-2'].name, 'Breeze TTS 2')
+    assert.equal(result['breeze-tts-2-multilingual'].name, 'Breeze TTS 2 Multilingual')
+    for (const [id, m] of Object.entries(result)) {
+      assert.deepEqual(m.modalities, { input: ['text'], output: ['audio'] })
+      assert.deepEqual(m.capabilities, AUDIO_CAPABILITIES)
+      assert.deepEqual(m.limit, { context: 1000, output: 0 })
+      assert.equal(m.tool_call, false)
+      assert.deepEqual(m.api, { id, url: BREEZE_BASE_URL, npm: '@ai-sdk/openai-compatible' })
+    }
+    assert.equal(fake.calls.length, 1)
+    assert.equal(fake.calls[0].url, `${BREEZE_BASE_URL}/models`)
+    assert.equal(fake.calls[0].init.method, 'GET')
+    assert.equal(fake.calls[0].init.headers['xi-api-key'], 'brz_models_key')
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('provider.models 拿不到密钥时回退到配置声明，不发请求', async () => {
+  const original = globalThis.fetch
+  let called = false
+  globalThis.fetch = async () => {
+    called = true
+    return jsonResponse([])
+  }
+  try {
+    const hooks = await breezePlugin()
+    const given = { 'breeze-tts-2': { name: 'Breeze TTS 2' } }
+    const result = await hooks.provider.models({ models: given }, { auth: { type: 'api', key: '' } })
+    assert.equal(result, given)
+    const noAuth = await hooks.provider.models({ models: given })
+    assert.equal(noAuth, given)
+    assert.equal(called, false)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('provider.models 厂商列表失败时回退到配置声明', async () => {
+  const original = globalThis.fetch
+  const scenarios = [
+    async () => { throw new Error('offline') },
+    async () => jsonResponse({ error: 'nope' }, 500),
+    async () => jsonResponse({ error: 'not a list' }),
+    async () => jsonResponse([]),
+    async () => jsonResponse([{ model_id: '', name: '无 id' }]),
+  ]
+  try {
+    for (const scenario of scenarios) {
+      globalThis.fetch = scenario
+      const hooks = await breezePlugin()
+      const given = { 'breeze-tts-2': { name: 'Breeze TTS 2' } }
+      const result = await hooks.provider.models(
+        { models: given },
+        { auth: { type: 'api', key: 'brz_models_key' } },
+      )
+      assert.equal(result, given)
+    }
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('breezeModels 只保留带 model_id 的模型，空名称回退到 id', async () => {
+  const original = globalThis.fetch
+  const fake = recorder(() => jsonResponse([
+    { model_id: '  ', name: '空 id' },
+    { model_id: 'breeze-tts-2', name: '' },
+    { name: '没有 model_id' },
+    { model_id: 'breeze-tts-2-multilingual', name: 'Multilingual' },
+  ]))
+  globalThis.fetch = fake.fetch
+  try {
+    const models = await breezeModels('brz_key')
+    assert.deepEqual(Object.keys(models), ['breeze-tts-2', 'breeze-tts-2-multilingual'])
+    assert.equal(models['breeze-tts-2'].name, 'breeze-tts-2')
+    assert.equal(models['breeze-tts-2-multilingual'].name, 'Multilingual')
+
+    const missingKey = await breezeModels('')
+    assert.equal(missingKey, null)
   } finally {
     globalThis.fetch = original
   }

@@ -4,23 +4,14 @@ import {
   BALANCE_PLAN,
   BREEZE_BASE_URL,
   breezeBalance,
+  breezeModels,
   createBreezeSpeechFetch,
+  speechModelDeclaration,
 } from './lib/breeze.mjs'
 
 const PROVIDER_ID = 'breeze'
 const MODEL_ID = 'breeze-tts-2'
-
-function modelDeclaration() {
-  return {
-    name: 'Breeze TTS 2',
-    // config 里的模型由 Magpie 从 modalities 生成 capabilities；capabilities 只留给
-    // provider.models 没有 provider 参数时的兜底返回值。
-    modalities: { input: ['text'], output: ['audio'] },
-    capabilities: { input: { text: true }, output: { audio: true } },
-    limit: { context: 1000, output: 0 },
-    tool_call: false,
-  }
-}
+const MODEL_NAME = 'Breeze TTS 2'
 
 // Magpie 会把模块导出的函数都当作插件，因此这里只导出默认工厂。
 export default async function breezePlugin() {
@@ -36,7 +27,7 @@ export default async function breezePlugin() {
         models: {
           ...(existing.models ?? {}),
           [MODEL_ID]: {
-            ...modelDeclaration(),
+            ...speechModelDeclaration(MODEL_NAME),
             ...(existing.models?.[MODEL_ID] ?? {}),
           },
         },
@@ -97,8 +88,19 @@ export default async function breezePlugin() {
 
     provider: {
       id: PROVIDER_ID,
-      async models(provider) {
-        return provider?.models ?? { [MODEL_ID]: modelDeclaration() }
+      async models(provider, context = {}) {
+        const given = provider?.models
+        // 从厂商列表换掉配置声明；拿不到密钥、厂商列表或解析结果时，回退到配置声明。
+        const auth = context?.auth
+        const key = auth?.type === 'api' && typeof auth?.key === 'string' ? auth.key.trim() : ''
+        if (!key) return given ?? { [MODEL_ID]: speechModelDeclaration(MODEL_NAME) }
+        let fresh = null
+        try {
+          fresh = await breezeModels(key, globalThis.fetch, context?.signal ?? AbortSignal.timeout(15000))
+        } catch {
+          fresh = null
+        }
+        return fresh ?? given ?? { [MODEL_ID]: speechModelDeclaration(MODEL_NAME) }
       },
     },
   }

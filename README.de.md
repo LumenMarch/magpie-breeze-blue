@@ -6,7 +6,7 @@
 
 - Provider-ID: `breeze`
 - Anzeigename: `BreezeBlue`
-- Modell: `breeze-tts-2` (Anzeigename `Breeze TTS 2`, Eingabe `text`, Ausgabe `audio`)
+- Modelle: aus Breezes `/v1/models` gelistet (derzeit `breeze-tts-2` und `breeze-tts-2-multilingual`), jeweils `text` Eingabe und `audio` Ausgabe; fällt auf die `breeze-tts-2`-Deklaration zurück, wenn kein API-Schlüssel vorliegt oder die Anbieterliste nicht gelesen werden kann (Anfragefehler, Nicht-2xx, nicht parsebar oder leer)
 - UI-Texte: `en` / `zh` / `zh-TW` / `ja` / `de`, sonst Englisch
 - Einziges Netzwerkziel: `https://api.breeze.blue`
 - Symbol: `magpie.icon` verweist auf das offizielle `https://breezeblue.ai/favicon.png` von BreezeBlue; es wird nicht mitgeliefert. Das Symbol gehört BreezeBlue. Wenn der Anbieter die Nutzung durch Dritte nicht wünscht, entferne das Feld oder verwende ein eigenes Symbol.
@@ -54,13 +54,14 @@ curl http://127.0.0.1:3425/v1/audio/speech \
 
 | Feld | Erforderlich | Standard | Hinweise |
 | --- | --- | --- | --- |
+| `model` | ja | — | Modell-ID, z. B. `breeze/breeze-tts-2-multilingual`; ein `provider/`-Präfix entfällt, der Rest wird als Breezes `model_id` gesendet |
 | `input` | ja | — | Vorzulesender Text; eine leere Zeichenkette ergibt 400 |
 | `voice` | ja | — | Breeze-Stimm-ID, z. B. `voc_...`; wird als URL-Pfad kodiert |
 | `response_format` | nein | `mp3` | Siehe 3.2 für die Zuordnung; unbekannte Werte ergeben `mp3` |
 | `speed` | nein | `1` | Auf 0,5–2 begrenzt; bei 1 nicht gesendet |
 | `instructions` | nein | nicht gesendet | Hinweise zu Ton oder Emotion |
 | `language_code` | nein | `zh` | Breeze-Erweiterung, zweistelliger ISO-639-1-Code |
-| `model_id` | nein | `breeze-tts-2` | Breeze-Erweiterung |
+| `model_id` | nein | aus `model` | Breeze-Erweiterung; hat Vorrang vor `model` |
 | `guidance_scale` | nein | `1` | Breeze-Erweiterung, auf 1–10 begrenzt; bei 1 nicht gesendet |
 | `use_speaker_boost` | nein | `false` | Breeze-Erweiterung; nur bei `true` gesendet |
 
@@ -120,7 +121,7 @@ Das Guthaben erscheint nur auf der Anbieterkarte und der Nutzungsseite von Magpi
 
 ## 5. Netzwerk und Sicherheit
 
-- Die Erweiterung spricht nur mit `https://api.breeze.blue`: `/v1/text-to-speech/{voice_id}` und `/v1/balance`.
+- Die Erweiterung spricht nur mit `https://api.breeze.blue`: `/v1/text-to-speech/{voice_id}`, `/v1/models` und `/v1/balance`.
 - Das eigene `fetch` behandelt nur `/v1/audio/speech`; jeder andere Pfad liefert einen JSON-Fehler und wird nie an Breeze weitergeleitet.
 - Anfragen an Breeze tragen nur Breeze' `xi-api-key`; Header wie `authorization` von Magpie werden nicht weitergegeben.
 - Der API-Schlüssel erscheint nie in Logs, Fehlermeldungen oder Antwortkörpern.
