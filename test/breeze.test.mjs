@@ -18,6 +18,7 @@ import {
   breezeDailyClaim,
   breezeErrorMessage,
   breezeModels,
+  breezeRenewSession,
   breezeSiteLogin,
   breezeSpeech,
   buildSpeechRequest,
@@ -491,9 +492,64 @@ test('auth.checkin 用保存的 Cookie 领取额度', async () => {
     }))
     assert.equal(result.outcome, 'claimed')
     assert.equal(result.credit, 100)
-    assert.equal(fake.calls.length, 1)
+    assert.equal(fake.calls.length, 2)
     assert.equal(fake.calls[0].url, `${BREEZE_SITE_URL}/api/credits/daily-claim`)
     assert.equal(fake.calls[0].init.headers.cookie, 'sid=abc')
+    assert.equal(fake.calls[1].url, `${BREEZE_SITE_URL}/api/me`)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('breezeRenewSession 从 /api/me 的 Set-Cookie 续会话', async () => {
+  const original = globalThis.fetch
+  const headers = new Headers()
+  headers.append('set-cookie', 'breeze_blue_session=new; Path=/; HttpOnly; Secure; SameSite=Lax')
+  const fake = recorder(() => new Response('{}', { status: 200, headers }))
+  globalThis.fetch = fake.fetch
+  try {
+    const next = await breezeRenewSession('breeze_blue_session=old; theme=dark')
+    assert.equal(next, 'breeze_blue_session=new; theme=dark')
+    assert.equal(fake.calls[0].url, `${BREEZE_SITE_URL}/api/me`)
+    assert.equal(fake.calls[0].init.method, 'GET')
+    assert.equal(fake.calls[0].init.headers.cookie, 'breeze_blue_session=old; theme=dark')
+
+    globalThis.fetch = async () => new Response('{}', { status: 401 })
+    assert.equal(await breezeRenewSession('breeze_blue_session=old'), null)
+    assert.equal(await breezeRenewSession(''), null)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('auth.checkin 续期并把新 Cookie 保存回账号', async () => {
+  const original = globalThis.fetch
+  const fake = recorder((input) => {
+    const url = String(input)
+    if (url.endsWith('/api/me')) {
+      const headers = new Headers()
+      headers.append('set-cookie', 'breeze_blue_session=new; Path=/; HttpOnly; Secure; SameSite=Lax')
+      return new Response('{}', { status: 200, headers })
+    }
+    return jsonResponse({ claimed: true, credits_issued: 100 })
+  })
+  globalThis.fetch = fake.fetch
+  const saved = []
+  try {
+    const hooks = await breezePlugin({
+      client: { auth: { set: async (args) => saved.push(args) } },
+    })
+    const result = await hooks.auth.checkin(async () => ({
+      type: 'api',
+      key: 'brz_key',
+      metadata: { email: 'me@example.com', cookie: 'breeze_blue_session=old; theme=dark' },
+    }))
+    assert.equal(result.outcome, 'claimed')
+    assert.equal(saved.length, 1)
+    assert.equal(saved[0].path.id, 'breeze')
+    assert.equal(saved[0].body.key, 'brz_key')
+    assert.equal(saved[0].body.metadata.email, 'me@example.com')
+    assert.equal(saved[0].body.metadata.cookie, 'breeze_blue_session=new; theme=dark')
   } finally {
     globalThis.fetch = original
   }

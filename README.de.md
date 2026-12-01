@@ -17,8 +17,8 @@
 Im Projektordner ausführen:
 
 ```bash
-magpie plugin add ./            # lokaler Ordner
-# oder nach der Veröffentlichung: magpie plugin add magpie-breeze-blue
+magpie plugin add ./            # local folder
+# or after publishing: magpie plugin add magpie-breeze-blue
 magpie plugin login breeze
 ```
 
@@ -126,14 +126,14 @@ Magpies eigener `auth.checkin`-Hook (OpenCode ignoriert ihn) holt die **Standard
 - Den Check-in-Schalter in Magpies Einstellungen einschalten (standardmäßig aus); Magpie fragt während der Laufzeit einmal pro Peking-Tag und zeigt das Ergebnis auf der Kontokarte.
 - E-Mail und Passwort dienen nur der Anmeldung, um das Sitzungs-Cookie zu erhalten. Das Passwort wird nie gespeichert, protokolliert oder zurückgegeben; E-Mail und Cookie liegen neben dem API-Schlüssel in Magpies `plugin-auth.json` (Modus 600).
 - Es wird nur die Standard-Stufe abgeholt. Verlangt Breeze ein Captcha, meldet die Erweiterung `captcha` und versucht nie, es zu lösen.
-- Beendet Breeze die Sitzung, meldet der Check-in einen Fehler; eine erneute Anmeldung mit derselben Methode erneuert das Cookie.
+- Nach dem Abholen ruft jeder Check-in auch `GET /api/me` auf und verlängert das Sitzungs-Cookie auf neue 30 Tage. Solange Magpie innerhalb von 30 Tagen einmal eincheckt, bleibt das Cookie gültig; ist der Check-in aus oder läuft Magpie 30 Tage nicht, mit derselben Methode erneut anmelden.
 - Konten, die nur mit dem API-Schlüssel angemeldet wurden, dienen weiterhin der Sprachausgabe, sind für den Check-in aber `ineligible`, bis sie sich mit der Kontomethode anmelden.
 
 ## 5. Netzwerk und Sicherheit
 
 - Die Erweiterung spricht nur mit diesen Hosts:
   - `https://api.breeze.blue`: `/v1/text-to-speech/{voice_id}`, `/v1/models` und `/v1/balance`;
-  - `https://breezeblue.ai`: `/api/auth/email/continue` (Anmeldung) und `/api/credits/daily-claim` (Check-in).
+  - `https://breezeblue.ai`: `/api/auth/email/continue` (Anmeldung), `/api/credits/daily-claim` (Check-in) und `/api/me` (Sitzungsverlängerung).
 - Das eigene `fetch` behandelt nur `/v1/audio/speech`; jeder andere Pfad liefert einen JSON-Fehler und wird nie an Breeze weitergeleitet.
 - Anfragen an `api.breeze.blue` tragen nur Breeze' `xi-api-key`; Header wie `authorization` von Magpie werden nicht weitergegeben.
 - Der API-Schlüssel erscheint nie in Logs, Fehlermeldungen oder Antwortkörpern.

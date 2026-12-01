@@ -17,8 +17,8 @@
 プロジェクトのルートで実行します。
 
 ```bash
-magpie plugin add ./            # ローカルフォルダー
-# 公開後: magpie plugin add magpie-breeze-blue
+magpie plugin add ./            # local folder
+# or after publishing: magpie plugin add magpie-breeze-blue
 magpie plugin login breeze
 ```
 
@@ -126,14 +126,14 @@ Magpie 独自の `auth.checkin` フック（OpenCode は無視します）が、
 - Magpie の設定でチェックインをオンにします（既定はオフ）。Magpie の実行中、北京日のごとに一度問い合わせ、結果をアカウントカードに表示します。
 - メールアドレスとパスワードは、サインイン時にセッション Cookie を取得するためだけに使います。パスワードは保存・記録・返却されません。メールアドレスと Cookie は API キーとともに Magpie の `plugin-auth.json`（0600）に保存されます。
 - 受け取るのは standard のみです。Breeze が captcha を求めた場合、プラグインは `captcha` を返し、決して解こうとしません。
-- Breeze がセッションを終了すると、チェックインは失敗を報告します。同じ方法で再サインインすると Cookie が更新されます。
+- 各チェックインは受け取り後に `GET /api/me` も呼び、セッション Cookie を新しい 30 日間に更新します。Magpie が 30 日以内に一度チェックインすれば Cookie は切れません。チェックインがオフ、または Magpie が 30 日間動かなかった場合は、同じ方法で再サインインしてください。
 - API キーだけでサインインしたアカウントは音声合成を続けられますが、アカウント方式でサインインするまでチェックインは `ineligible` になります。
 
 ## 5. ネットワークとセキュリティ
 
 - プラグインが接続するのは次のホストだけです。
   - `https://api.breeze.blue`: `/v1/text-to-speech/{voice_id}`、`/v1/models`、`/v1/balance`
-  - `https://breezeblue.ai`: `/api/auth/email/continue`（サインイン）、`/api/credits/daily-claim`（チェックイン）
+  - `https://breezeblue.ai`: `/api/auth/email/continue`（サインイン）、`/api/credits/daily-claim`（チェックイン）、`/api/me`（セッション更新）
 - カスタム `fetch` は `/v1/audio/speech` だけを処理します。それ以外のパスは JSON エラーを返し、Breeze へ転送しません。
 - `api.breeze.blue` へのリクエストには Breeze の `xi-api-key` だけを付けます。Magpie が受け取った `authorization` などのヘッダーは転送しません。
 - API キーはログ、エラーメッセージ、レスポンス本文に現れません。

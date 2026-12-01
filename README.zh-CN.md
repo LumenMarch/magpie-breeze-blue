@@ -17,8 +17,8 @@
 在项目根目录执行：
 
 ```bash
-magpie plugin add ./            # 本地目录
-# 或发布后：magpie plugin add magpie-breeze-blue
+magpie plugin add ./            # local folder
+# or after publishing: magpie plugin add magpie-breeze-blue
 magpie plugin login breeze
 ```
 
@@ -126,14 +126,14 @@ Magpie 自己的 `auth.checkin` 钩子（OpenCode 会忽略）会用登录时保
 - 在 Magpie 设置里打开签到开关（默认关闭）；Magpie 运行期间每个北京日询问一次，并在账号卡片上显示结果。
 - 邮箱和密码只用于登录时换取会话 Cookie。密码不会被保存、记录或返回；邮箱和 Cookie 与 API Key 一起保存在 Magpie 的 `plugin-auth.json`（0600）中。
 - 只领取 standard 档。Breeze 要求验证码时，插件返回 `captcha`，不会尝试破解。
-- Breeze 结束会话后，签到会报告失败；用同一方式重新登录即可更新 Cookie。
+- 每次签到在领取后会再请求一次 `GET /api/me`，把会话 Cookie 续到新的 30 天有效期。只要 Magpie 在 30 天内跑过一次签到，Cookie 就不会过期；若签到关闭或 Magpie 连续 30 天未运行，需要重新登录。
 - 只用 API Key 登录的账号仍可正常合成语音，但在改用账号方式登录前，签到结果为 `ineligible`。
 
 ## 5. 网络与安全
 
 - 插件只访问以下主机：
   - `https://api.breeze.blue`：`/v1/text-to-speech/{voice_id}`、`/v1/models` 和 `/v1/balance`；
-  - `https://breezeblue.ai`：`/api/auth/email/continue`（登录）和 `/api/credits/daily-claim`（签到）。
+  - `https://breezeblue.ai`：`/api/auth/email/continue`（登录）、`/api/credits/daily-claim`（签到）和 `/api/me`（会话续期）。
 - 自定义 `fetch` 只处理 `/v1/audio/speech`，其他路径直接返回 JSON 错误，不会转发到 Breeze。
 - 发往 `api.breeze.blue` 的请求只带 Breeze 的 `xi-api-key`；不会转发 Magpie 收到的 `authorization` 等请求头。
 - API Key 不会出现在日志、错误消息或返回体中。

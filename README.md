@@ -126,14 +126,14 @@ Magpie's own `auth.checkin` hook (OpenCode ignores it) claims the **standard** d
 - Turn the check-in switch on in Magpie's Settings; it is off by default, and Magpie asks once per Beijing day while it runs and shows the outcome on the account's card.
 - The email and password are used only by the sign-in to obtain the session cookie. The password is never stored, logged, or returned; the email and cookie are kept in Magpie's `plugin-auth.json` (mode 600) beside the API key.
 - Only the standard tier is claimed. If Breeze asks for a captcha, the plugin reports `captcha` and never tries to solve it.
-- When Breeze ends the session, the check-in reports a failure; sign in again with the same method to renew the cookie.
+- After the claim, each check-in also calls `GET /api/me`, which slides the session cookie to a new 30-day expiry. As long as Magpie runs a check-in within 30 days, the cookie stays alive; if check-in stays off or Magpie does not run for 30 days, sign in again with the same method.
 - Accounts created with the API-key-only method still serve speech but are `ineligible` for check-in until they sign in with the account method.
 
 ## 5. Network and security
 
 - The plugin talks only to these hosts:
   - `https://api.breeze.blue`: `/v1/text-to-speech/{voice_id}`, `/v1/models`, and `/v1/balance`;
-  - `https://breezeblue.ai`: `/api/auth/email/continue` (sign-in) and `/api/credits/daily-claim` (check-in).
+  - `https://breezeblue.ai`: `/api/auth/email/continue` (sign-in), `/api/credits/daily-claim` (check-in), and `/api/me` (session renewal).
 - The custom `fetch` handles only `/v1/audio/speech`; every other path returns a JSON error and is never forwarded to Breeze.
 - Requests to `api.breeze.blue` carry only Breeze's `xi-api-key`; headers such as Magpie's `authorization` are not forwarded.
 - The API key never appears in logs, error messages, or response bodies.
