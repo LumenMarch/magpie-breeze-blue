@@ -22,7 +22,7 @@ magpie plugin add ./            # local folder
 magpie plugin login breeze
 ```
 
-Pick **Breeze API key** to use speech only, and enter your [Breeze API key](https://docs.breezeblue.ai/authentication) (`brz_…`). To claim the daily credits too, pick **Breeze account (model + daily check-in)** and enter the account email, its password, and the API key. The password is used once to open a Breeze web session and is not stored; Magpie keeps the API key, the email and that session cookie, and nothing is written into this project.
+Pick **Breeze API key** to use speech only, and enter your [Breeze API key](https://docs.breezeblue.ai/authentication) (`brz_…`). To claim the daily credits too, pick **Breeze account (model + daily check-in)** and enter the account email, its password, and the API key. The password is used once to open a Breeze web session and is not stored; Magpie keeps the API key, the email and that session cookie, and nothing is written into this project. See 4.3 for the account risk disclaimer.
 
 ## 3. Using `/v1/audio/speech`
 
@@ -128,6 +128,12 @@ Magpie's own `auth.checkin` hook (OpenCode ignores it) claims the **standard** d
 - Only the standard tier is claimed. If Breeze asks for a captcha, the plugin reports `captcha` and never tries to solve it.
 - After the claim, each check-in also calls `GET /api/me`, which slides the session cookie to a new 30-day expiry. As long as Magpie runs a check-in within 30 days, the cookie stays alive; if check-in stays off or Magpie does not run for 30 days, sign in again with the same method.
 - Accounts created with the API-key-only method still serve speech but are `ineligible` for check-in until they sign in with the account method.
+
+### 4.3 Disclaimer
+
+The daily check-in is not part of Breeze's public developer API. It signs in to `breezeblue.ai` with the account password, keeps the website session cookie, and calls the site's own `/api/credits/daily-claim` and `/api/me` endpoints. These website endpoints are undocumented and may change, rate-limit, or stop working at any time; automating the daily claim may also conflict with BreezeBlue's terms or account rules.
+
+Use the account sign-in and check-in at your own risk. This project is unofficial and not affiliated with BreezeBlue; the authors are not responsible for account restrictions, lost credits, or other consequences. The plugin only claims the standard tier and never solves a captcha. If you do not accept this, use the API-key-only sign-in and claim credits manually in the Breeze web app.
 
 ## 5. Network and security
 

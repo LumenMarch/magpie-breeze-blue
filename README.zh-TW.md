@@ -22,7 +22,7 @@ magpie plugin add ./            # local folder
 magpie plugin login breeze
 ```
 
-只用語音時選擇 **Breeze API key**，填入 [Breeze API Key](https://docs.breezeblue.ai/authentication)（`brz_…`）。還要領取每日點數時選擇 **Breeze 帳號（模型 + 每日簽到）**，填入帳號信箱、密碼和 API Key。密碼只用於換取一次 Breeze 網站工作階段，不會被保存；Magpie 保存 API Key、信箱和該工作階段 Cookie，不會寫進本專案的檔案。
+只用語音時選擇 **Breeze API key**，填入 [Breeze API Key](https://docs.breezeblue.ai/authentication)（`brz_…`）。還要領取每日點數時選擇 **Breeze 帳號（模型 + 每日簽到）**，填入帳號信箱、密碼和 API Key。密碼只用於換取一次 Breeze 網站工作階段，不會被保存；Magpie 保存 API Key、信箱和該工作階段 Cookie，不會寫進本專案的檔案。帳號方式的風險說明見 4.3。
 
 ## 3. 使用 `/v1/audio/speech`
 
@@ -128,6 +128,12 @@ Magpie 自己的 `auth.checkin` 鉤子（OpenCode 會忽略）會用登入時保
 - 只領取 standard 檔。Breeze 要求驗證碼時，外掛回傳 `captcha`，不會嘗試破解。
 - 每次簽到在領取後會再請求一次 `GET /api/me`，把工作階段 Cookie 續到新的 30 天有效期。只要 Magpie 在 30 天內跑過一次簽到，Cookie 就不會過期；若簽到關閉或 Magpie 連續 30 天未執行，需要重新登入。
 - 只用 API Key 登入的帳號仍可正常合成語音，但在改用帳號方式登入前，簽到結果為 `ineligible`。
+
+### 4.3 免責聲明
+
+每日簽到不屬於 Breeze 的公開開發者 API。它會用帳號密碼登入 `breezeblue.ai`，保存網站工作階段 Cookie，並呼叫站點自己的 `/api/credits/daily-claim` 和 `/api/me`。這些網站介面未公開，可能隨時變更、限流或失效；自動領取每日額度也可能與 BreezeBlue 的服務條款或帳號規則衝突。
+
+使用帳號登入和自動簽到需自行承擔風險。本專案與 BreezeBlue 無隸屬關係；作者不對帳號受限、點數損失或其他後果負責。外掛只領取 standard 檔，且不會破解驗證碼。若不接受這些風險，請只用 API Key 登入，並在 Breeze 網頁中手動領取。
 
 ## 5. 網路與安全
 

@@ -22,7 +22,7 @@ magpie plugin add ./            # local folder
 magpie plugin login breeze
 ```
 
-Für reine Sprachausgabe **Breeze API key** wählen und den [Breeze-API-Schlüssel](https://docs.breezeblue.ai/authentication) (`brz_…`) eingeben. Wer auch die täglichen Credits abholen will, wählt **Breeze-Konto (Modelle + täglicher Check-in)** und gibt E-Mail, Passwort und API-Schlüssel des Kontos ein. Das Passwort wird nur einmal verwendet, um eine Breeze-Websitzung zu öffnen, und nicht gespeichert; Magpie speichert den API-Schlüssel, die E-Mail und dieses Sitzungs-Cookie. In diesem Projekt wird nichts davon geschrieben.
+Für reine Sprachausgabe **Breeze API key** wählen und den [Breeze-API-Schlüssel](https://docs.breezeblue.ai/authentication) (`brz_…`) eingeben. Wer auch die täglichen Credits abholen will, wählt **Breeze-Konto (Modelle + täglicher Check-in)** und gibt E-Mail, Passwort und API-Schlüssel des Kontos ein. Das Passwort wird nur einmal verwendet, um eine Breeze-Websitzung zu öffnen, und nicht gespeichert; Magpie speichert den API-Schlüssel, die E-Mail und dieses Sitzungs-Cookie. In diesem Projekt wird nichts davon geschrieben. Die Risiken der Kontoanmeldung stehen in 4.3.
 
 ## 3. `/v1/audio/speech` verwenden
 
@@ -128,6 +128,12 @@ Magpies eigener `auth.checkin`-Hook (OpenCode ignoriert ihn) holt die **Standard
 - Es wird nur die Standard-Stufe abgeholt. Verlangt Breeze ein Captcha, meldet die Erweiterung `captcha` und versucht nie, es zu lösen.
 - Nach dem Abholen ruft jeder Check-in auch `GET /api/me` auf und verlängert das Sitzungs-Cookie auf neue 30 Tage. Solange Magpie innerhalb von 30 Tagen einmal eincheckt, bleibt das Cookie gültig; ist der Check-in aus oder läuft Magpie 30 Tage nicht, mit derselben Methode erneut anmelden.
 - Konten, die nur mit dem API-Schlüssel angemeldet wurden, dienen weiterhin der Sprachausgabe, sind für den Check-in aber `ineligible`, bis sie sich mit der Kontomethode anmelden.
+
+### 4.3 Haftungsausschluss
+
+Der tägliche Check-in ist nicht Teil von Breezes öffentlicher Entwickler-API. Er meldet sich mit dem Kontopasswort bei `breezeblue.ai` an, speichert das Websitzungs-Cookie und ruft die Website-Endpunkte `/api/credits/daily-claim` und `/api/me` auf. Diese Endpunkte sind nicht dokumentiert und können jederzeit geändert, gedrosselt oder abgeschaltet werden; das automatische Abholen kann gegen BreezeBlues Nutzungsbedingungen oder Kontoregeln verstoßen.
+
+Kontoanmeldung und Check-in erfolgen auf eigenes Risiko. Dieses Projekt ist unabhängig von BreezeBlue; die Autoren haften nicht für Kontosperren, verlorene Credits oder andere Folgen. Die Erweiterung holt nur die Standard-Stufe und löst niemals ein Captcha. Wer das nicht akzeptiert, nutzt die reine API-Schlüssel-Anmeldung und holt die Credits manuell in der Breeze-Web-App ab.
 
 ## 5. Netzwerk und Sicherheit
 
