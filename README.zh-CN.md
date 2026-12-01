@@ -8,7 +8,7 @@
 - 显示名：`BreezeBlue`
 - 模型：从 Breeze 的 `/v1/models` 列出（当前为 `breeze-tts-2` 和 `breeze-tts-2-multilingual`），各自是 `text` 输入、`audio` 输出；没有 API 密钥或厂商列表无法读取（请求失败、非 2xx、无法解析或为空）时回退到 `breeze-tts-2` 声明
 - 界面文案：`en` / `zh` / `zh-TW` / `ja` / `de`，其他语言回退英文
-- 联网目标只有 `https://api.breeze.blue`
+- 联网目标：`https://api.breeze.blue` 和 `https://breezeblue.ai`（登录与每日签到）
 - 图标：`magpie.icon` 指向 BreezeBlue 官方 `https://breezeblue.ai/favicon.png`，不打包进本项目；图标版权归 BreezeBlue，如官方不希望第三方使用，可删除该字段或换回自绘图标。
 - README 语言：`README.md`（English）、`README.zh-CN.md`、`README.zh-TW.md`、`README.ja.md`、`README.de.md`
 
@@ -22,7 +22,7 @@ magpie plugin add ./            # 本地目录
 magpie plugin login breeze
 ```
 
-登录时填入 [Breeze API Key](https://docs.breezeblue.ai/authentication)（`brz_…`）。Key 保存在 Magpie 中，不会写进本项目的文件。
+只用语音时选择 **Breeze API key**，填入 [Breeze API Key](https://docs.breezeblue.ai/authentication)（`brz_…`）。还要领取每日积分时选择 **Breeze 账号（模型 + 每日签到）**，填入账号邮箱、密码和 API Key。密码只用于换取一次 Breeze 网站会话，不会被保存；Magpie 保存 API Key、邮箱和该会话 Cookie，不会写进本项目的文件。
 
 ## 3. 使用 `/v1/audio/speech`
 
@@ -111,25 +111,38 @@ Breeze 返回 `{code, detail, error}` 时，插件保留 HTTP 状态，并转换
 
 `settlement_pending` 为 `true` 时，窗口会带上 `aside: true`，避免路由把它当作会立即耗尽账户的额度。查询失败时返回 `windows: []` 和 `error` 文本，不会把异常抛到 Magpie 外层。
 
-余额只显示在 Magpie 的 provider 卡片/usage 中。用量卡片还会显示每日积分窗口，指向 [`breezeblue.ai/app`](https://breezeblue.ai/app) 手动领取。
+余额只显示在 Magpie 的 provider 卡片/usage 中。使用账号方式登录后，Magpie 也可以自动领取 standard 档每日奖励（见 4.2）。
 
 ### 4.1 界面多语言
 
-- `Balance`、`Credits`、`Manual` 使用 Magpie 的英文规范名，Magpie 界面会按当前语言翻译；`display` 保持语言中立的 URL。
+- `Balance`、`Credits` 使用 Magpie 的英文规范名，Magpie 界面会按当前语言翻译。
 - `auth.methods[].labels` 提供 `zh`、`zh-TW`、`ja`、`de` 的登录文案，其他语言回退 `label` 的英文。
 - `magpie.summary` 提供 `en`、`zh`、`ja`、`de` 的插件简介；Magpie 的 Discover 卡片按两位语言码取用，`zh-TW` 会回退到 `zh`。
 
+### 4.2 每日签到
+
+Magpie 自己的 `auth.checkin` 钩子（OpenCode 会忽略）会用登录时保存的网站会话调用 `POST https://breezeblue.ai/api/credits/daily-claim`，领取 **standard** 档每日奖励。
+
+- 在 Magpie 设置里打开签到开关（默认关闭）；Magpie 运行期间每个北京日询问一次，并在账号卡片上显示结果。
+- 邮箱和密码只用于登录时换取会话 Cookie。密码不会被保存、记录或返回；邮箱和 Cookie 与 API Key 一起保存在 Magpie 的 `plugin-auth.json`（0600）中。
+- 只领取 standard 档。Breeze 要求验证码时，插件返回 `captcha`，不会尝试破解。
+- Breeze 结束会话后，签到会报告失败；用同一方式重新登录即可更新 Cookie。
+- 只用 API Key 登录的账号仍可正常合成语音，但在改用账号方式登录前，签到结果为 `ineligible`。
+
 ## 5. 网络与安全
 
-- 插件只访问 `https://api.breeze.blue`：`/v1/text-to-speech/{voice_id}`、`/v1/models` 和 `/v1/balance`。
+- 插件只访问以下主机：
+  - `https://api.breeze.blue`：`/v1/text-to-speech/{voice_id}`、`/v1/models` 和 `/v1/balance`；
+  - `https://breezeblue.ai`：`/api/auth/email/continue`（登录）和 `/api/credits/daily-claim`（签到）。
 - 自定义 `fetch` 只处理 `/v1/audio/speech`，其他路径直接返回 JSON 错误，不会转发到 Breeze。
-- 发往 Breeze 的请求只带 Breeze 的 `xi-api-key`；不会转发 Magpie 收到的 `authorization` 等请求头。
+- 发往 `api.breeze.blue` 的请求只带 Breeze 的 `xi-api-key`；不会转发 Magpie 收到的 `authorization` 等请求头。
 - API Key 不会出现在日志、错误消息或返回体中。
+- 账号密码只在登录时发往 `breezeblue.ai`，不会被保存；会话 Cookie 保存在 `plugin-auth.json`（0600）中，且只会发往 `breezeblue.ai`。
 - 包本身不引入任何 npm 运行时依赖。
 
 ## 6. 兼容性
 
-开发与验证基于 Magpie `0.1.4280` 的插件接口（`config` / `auth.loader` / `auth.usage` / `provider.models`）；更低版本未验证。
+开发与验证基于 Magpie `0.1.4280` 的插件接口（`config` / `auth.loader` / `auth.usage` / `provider.models`）；更低版本未验证。可选的每日签到需要支持 `auth.checkin` 的 Magpie 版本；没有该钩子的宿主会忽略它，其余功能不受影响。
 
 测试运行器需要 Node.js 18 或更高版本；插件本身运行在 Magpie 的插件宿主中。
 

@@ -4,7 +4,9 @@ import {
   BALANCE_PLAN,
   BREEZE_BASE_URL,
   breezeBalance,
+  breezeDailyClaim,
   breezeModels,
+  breezeSiteLogin,
   createBreezeSpeechFetch,
   speechModelDeclaration,
 } from './lib/breeze.mjs'
@@ -46,6 +48,68 @@ export default async function breezePlugin() {
           de: 'Breeze-API-Schlüssel',
         },
         placeholder: 'brz_…',
+      }, {
+        type: 'api',
+        keyless: true,
+        label: 'Breeze account (model + daily check-in)',
+        labels: {
+          zh: 'Breeze 账号（模型 + 每日签到）',
+          'zh-TW': 'Breeze 帳號（模型 + 每日簽到）',
+          ja: 'Breeze アカウント（モデル + 毎日チェックイン）',
+          de: 'Breeze-Konto (Modelle + täglicher Check-in)',
+        },
+        prompts: [{
+          type: 'text',
+          key: 'email',
+          message: 'Breeze account email',
+          messages: {
+            zh: 'Breeze 账号邮箱',
+            'zh-TW': 'Breeze 帳號信箱',
+            ja: 'Breeze アカウントのメールアドレス',
+            de: 'E-Mail des Breeze-Kontos',
+          },
+          validate: (value) => (typeof value === 'string' && value.trim() ? undefined : 'email is required'),
+        }, {
+          type: 'password',
+          key: 'password',
+          message: 'Breeze account password (used once; not stored)',
+          messages: {
+            zh: 'Breeze 账号密码（仅用于本次登录，不保存）',
+            'zh-TW': 'Breeze 帳號密碼（僅用於本次登入，不儲存）',
+            ja: 'Breeze アカウントのパスワード（今回のログインにのみ使用、保存しません）',
+            de: 'Passwort des Breeze-Kontos (nur einmal verwendet, nicht gespeichert)',
+          },
+          validate: (value) => (typeof value === 'string' && value ? undefined : 'password is required'),
+        }, {
+          type: 'password',
+          key: 'apiKey',
+          message: 'Breeze API key (for speech)',
+          messages: {
+            zh: 'Breeze API 密钥（用于语音合成）',
+            'zh-TW': 'Breeze API 金鑰（用於語音合成）',
+            ja: 'Breeze API キー（音声合成用）',
+            de: 'Breeze-API-Schlüssel (für Sprachausgabe)',
+          },
+          placeholder: 'brz_…',
+          validate: (value) => (typeof value === 'string' && value.trim() ? undefined : 'API key is required'),
+        }],
+        // 密码只在这里换一次网站 Cookie；保存的是 API key、邮箱和 Cookie，不保存密码。
+        async authorize(inputs) {
+          const email = typeof inputs?.email === 'string' ? inputs.email.trim() : ''
+          const password = typeof inputs?.password === 'string' ? inputs.password : ''
+          const key = typeof inputs?.apiKey === 'string' ? inputs.apiKey.trim() : ''
+          if (!email || !password || !key) {
+            return { type: 'failed', error: 'Breeze account email, password and API key are required' }
+          }
+          const session = await breezeSiteLogin(email, password)
+          if (session.error) return { type: 'failed', error: session.error }
+          return {
+            type: 'success',
+            key,
+            accountId: email,
+            metadata: { email, cookie: session.cookie },
+          }
+        },
       }],
 
       async loader(getAuth) {
@@ -67,20 +131,38 @@ export default async function breezePlugin() {
       async usage(getAuth) {
         try {
           const auth = await getAuth()
-          const usage = await breezeBalance(auth?.key)
-          if (Array.isArray(usage.windows) && usage.windows.length > 0) {
-            usage.windows.push({
-              name: 'Manual',
-              display: 'breezeblue.ai/app',
-              aside: true,
-            })
-          }
-          return usage
+          return await breezeBalance(auth?.key)
         } catch (error) {
           return {
             plan: BALANCE_PLAN,
             windows: [],
             error: `Breeze balance: ${error?.message ?? String(error)}`,
+          }
+        }
+      },
+
+      // Magpie 的每日签到钩子：用登录时换到的网站 Cookie 领取 standard 额度。
+      // 没有 Cookie 的账号（只填了 API key）保持账号可用，只是不参与签到。
+      async checkin(getAuth) {
+        let auth
+        try {
+          auth = await getAuth()
+        } catch {
+          auth = null
+        }
+        const cookie = typeof auth?.metadata?.cookie === 'string' ? auth.metadata.cookie.trim() : ''
+        if (!cookie) {
+          return {
+            outcome: 'ineligible',
+            message: 'Sign in with the Breeze account method to claim daily credits',
+          }
+        }
+        try {
+          return await breezeDailyClaim(cookie, globalThis.fetch, AbortSignal.timeout(15000))
+        } catch (error) {
+          return {
+            outcome: 'failed',
+            message: `Breeze check-in failed: ${error?.message ?? String(error)}`,
           }
         }
       },

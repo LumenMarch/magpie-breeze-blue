@@ -8,7 +8,7 @@
 - Anzeigename: `BreezeBlue`
 - Modelle: aus Breezes `/v1/models` gelistet (derzeit `breeze-tts-2` und `breeze-tts-2-multilingual`), jeweils `text` Eingabe und `audio` Ausgabe; fällt auf die `breeze-tts-2`-Deklaration zurück, wenn kein API-Schlüssel vorliegt oder die Anbieterliste nicht gelesen werden kann (Anfragefehler, Nicht-2xx, nicht parsebar oder leer)
 - UI-Texte: `en` / `zh` / `zh-TW` / `ja` / `de`, sonst Englisch
-- Einziges Netzwerkziel: `https://api.breeze.blue`
+- Netzwerkziele: `https://api.breeze.blue` und `https://breezeblue.ai` (Anmeldung und täglicher Check-in)
 - Symbol: `magpie.icon` verweist auf das offizielle `https://breezeblue.ai/favicon.png` von BreezeBlue; es wird nicht mitgeliefert. Das Symbol gehört BreezeBlue. Wenn der Anbieter die Nutzung durch Dritte nicht wünscht, entferne das Feld oder verwende ein eigenes Symbol.
 - README-Sprachen: `README.md` (English), `README.zh-CN.md`, `README.zh-TW.md`, `README.ja.md`, `README.de.md`
 
@@ -22,7 +22,7 @@ magpie plugin add ./            # lokaler Ordner
 magpie plugin login breeze
 ```
 
-Bei der Anmeldung den [Breeze-API-Schlüssel](https://docs.breezeblue.ai/authentication) (`brz_…`) eingeben. Magpie speichert den Schlüssel; in diesem Projekt wird nichts davon geschrieben.
+Für reine Sprachausgabe **Breeze API key** wählen und den [Breeze-API-Schlüssel](https://docs.breezeblue.ai/authentication) (`brz_…`) eingeben. Wer auch die täglichen Credits abholen will, wählt **Breeze-Konto (Modelle + täglicher Check-in)** und gibt E-Mail, Passwort und API-Schlüssel des Kontos ein. Das Passwort wird nur einmal verwendet, um eine Breeze-Websitzung zu öffnen, und nicht gespeichert; Magpie speichert den API-Schlüssel, die E-Mail und dieses Sitzungs-Cookie. In diesem Projekt wird nichts davon geschrieben.
 
 ## 3. `/v1/audio/speech` verwenden
 
@@ -111,25 +111,38 @@ Lokale Validierungsfehler ergeben 400; andere Pfade als `/v1/audio/speech` ergeb
 
 Bei `settlement_pending: true` trägt das Fenster `aside: true`, damit das Routing es nicht als sofort aufbrauchbares Kontingent behandelt. Ein fehlgeschlagener Abruf liefert `windows: []` und eine `error`-Zeichenkette; nichts wird an Magpie weitergereicht.
 
-Das Guthaben erscheint nur auf der Anbieterkarte und der Nutzungsseite von Magpie. Die Nutzungskarte zeigt außerdem ein Fenster für tägliche Credits, das auf [`breezeblue.ai/app`](https://breezeblue.ai/app) zum manuellen Abholen verweist.
+Das Guthaben erscheint nur auf der Anbieterkarte und der Nutzungsseite von Magpie. Mit der Kontoanmeldung kann Magpie die tägliche Standard-Belohnung auch automatisch abholen (siehe 4.2).
 
 ### 4.1 UI-Sprachen
 
-- `Balance`, `Credits` und `Manual` sind die englischen Canonical-Namen von Magpie und werden von Magpie in die aktuelle UI-Sprache übersetzt; `display` bleibt eine sprachneutrale URL.
+- `Balance` und `Credits` sind die englischen Canonical-Namen von Magpie und werden von Magpie in die aktuelle UI-Sprache übersetzt.
 - `auth.methods[].labels` liefert Anmeldetexte für `zh`, `zh-TW`, `ja` und `de`; andere Sprachen fallen auf das englische `label` zurück.
 - `magpie.summary` liefert die Erweiterungsbeschreibung für `en`, `zh`, `ja` und `de`; die Discover-Karte von Magpie wählt nach zweistelligem Sprachcode, daher fällt `zh-TW` auf `zh` zurück.
 
+### 4.2 Täglicher Check-in
+
+Magpies eigener `auth.checkin`-Hook (OpenCode ignoriert ihn) holt die **Standard**-Tagesbelohnung mit `POST https://breezeblue.ai/api/credits/daily-claim` über die bei der Anmeldung gespeicherte Websitzung.
+
+- Den Check-in-Schalter in Magpies Einstellungen einschalten (standardmäßig aus); Magpie fragt während der Laufzeit einmal pro Peking-Tag und zeigt das Ergebnis auf der Kontokarte.
+- E-Mail und Passwort dienen nur der Anmeldung, um das Sitzungs-Cookie zu erhalten. Das Passwort wird nie gespeichert, protokolliert oder zurückgegeben; E-Mail und Cookie liegen neben dem API-Schlüssel in Magpies `plugin-auth.json` (Modus 600).
+- Es wird nur die Standard-Stufe abgeholt. Verlangt Breeze ein Captcha, meldet die Erweiterung `captcha` und versucht nie, es zu lösen.
+- Beendet Breeze die Sitzung, meldet der Check-in einen Fehler; eine erneute Anmeldung mit derselben Methode erneuert das Cookie.
+- Konten, die nur mit dem API-Schlüssel angemeldet wurden, dienen weiterhin der Sprachausgabe, sind für den Check-in aber `ineligible`, bis sie sich mit der Kontomethode anmelden.
+
 ## 5. Netzwerk und Sicherheit
 
-- Die Erweiterung spricht nur mit `https://api.breeze.blue`: `/v1/text-to-speech/{voice_id}`, `/v1/models` und `/v1/balance`.
+- Die Erweiterung spricht nur mit diesen Hosts:
+  - `https://api.breeze.blue`: `/v1/text-to-speech/{voice_id}`, `/v1/models` und `/v1/balance`;
+  - `https://breezeblue.ai`: `/api/auth/email/continue` (Anmeldung) und `/api/credits/daily-claim` (Check-in).
 - Das eigene `fetch` behandelt nur `/v1/audio/speech`; jeder andere Pfad liefert einen JSON-Fehler und wird nie an Breeze weitergeleitet.
-- Anfragen an Breeze tragen nur Breeze' `xi-api-key`; Header wie `authorization` von Magpie werden nicht weitergegeben.
+- Anfragen an `api.breeze.blue` tragen nur Breeze' `xi-api-key`; Header wie `authorization` von Magpie werden nicht weitergegeben.
 - Der API-Schlüssel erscheint nie in Logs, Fehlermeldungen oder Antwortkörpern.
+- Das Kontopasswort wird nur bei der Anmeldung an `breezeblue.ai` gesendet und nie gespeichert. Das Sitzungs-Cookie liegt in `plugin-auth.json` (Modus 600) und wird nur an `breezeblue.ai` gesendet.
 - Das Paket hat keine npm-Laufzeitabhängigkeiten.
 
 ## 6. Kompatibilität
 
-Entwickelt und geprüft gegen Magpie `0.1.4280` und dessen Plugin-Schnittstellen (`config` / `auth.loader` / `auth.usage` / `provider.models`); ältere Versionen sind ungeprüft.
+Entwickelt und geprüft gegen Magpie `0.1.4280` und dessen Plugin-Schnittstellen (`config` / `auth.loader` / `auth.usage` / `provider.models`); ältere Versionen sind ungeprüft. Der optionale tägliche Check-in benötigt eine Magpie-Version mit `auth.checkin`; ein Host ohne diesen Hook ignoriert ihn, und alles andere funktioniert wie bisher.
 
 Der Testrunner benötigt Node.js 18 oder neuer; die Erweiterung selbst läuft im Plugin-Host von Magpie.
 

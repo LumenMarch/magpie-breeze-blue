@@ -6,6 +6,7 @@ import {
   BALANCE_NAME,
   BALANCE_UNIT,
   BREEZE_BASE_URL,
+  BREEZE_SITE_URL,
   DEFAULT_GUIDANCE_SCALE,
   DEFAULT_LANGUAGE_CODE,
   DEFAULT_MODEL_ID,
@@ -14,8 +15,10 @@ import {
   MIN_GUIDANCE_SCALE,
   MIN_SPEED,
   breezeBalance,
+  breezeDailyClaim,
   breezeErrorMessage,
   breezeModels,
+  breezeSiteLogin,
   breezeSpeech,
   buildSpeechRequest,
   clampGuidanceScale,
@@ -365,6 +368,177 @@ test('breezeErrorMessage 优先 detail 并兼容数组与对象', () => {
   assert.equal(breezeErrorMessage(null, 'fallback'), 'fallback')
 })
 
+test('breezeSiteLogin 用邮箱密码换网站 Cookie，不返回密码', async () => {
+  const original = globalThis.fetch
+  const headers = new Headers()
+  headers.append('set-cookie', 'sid=abc; Path=/; HttpOnly')
+  headers.append('set-cookie', 'theme=dark; Path=/')
+  const fake = recorder(() => new Response('{"ok":true}', { status: 200, headers }))
+  globalThis.fetch = fake.fetch
+  try {
+    const session = await breezeSiteLogin(' me@example.com ', 'secret-pw')
+    assert.deepEqual(session, { email: 'me@example.com', cookie: 'sid=abc; theme=dark' })
+    assert.equal(fake.calls[0].url, `${BREEZE_SITE_URL}/api/auth/email/continue`)
+    assert.equal(fake.calls[0].init.method, 'POST')
+    assert.deepEqual(JSON.parse(fake.calls[0].init.body), { email: 'me@example.com', password: 'secret-pw' })
+    assert.equal(fake.calls[0].init.headers.origin, BREEZE_SITE_URL)
+    assert.equal(fake.calls[0].init.headers.referer, `${BREEZE_SITE_URL}/app/studio`)
+    assert.ok(!JSON.stringify(session).includes('secret-pw'))
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('breezeSiteLogin 失败时不泄漏密码', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => jsonResponse({ detail: 'invalid credentials' }, 401)
+  try {
+    const session = await breezeSiteLogin('me@example.com', 'secret-pw')
+    assert.equal(session.cookie, undefined)
+    assert.match(session.error, /401/)
+    assert.match(session.error, /invalid credentials/)
+    assert.ok(!session.error.includes('secret-pw'))
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('breezeDailyClaim 映射 claimed/done/expired/captcha', async () => {
+  const original = globalThis.fetch
+  try {
+    const fake = recorder(() => jsonResponse({ claimed: true, credits_issued: 100, balance: 1735 }))
+    globalThis.fetch = fake.fetch
+    const claimed = await breezeDailyClaim('sid=abc')
+    assert.equal(claimed.outcome, 'claimed')
+    assert.equal(claimed.credit, 100)
+    assert.equal(fake.calls[0].url, `${BREEZE_SITE_URL}/api/credits/daily-claim`)
+    assert.equal(fake.calls[0].init.method, 'POST')
+    assert.equal(fake.calls[0].init.headers.cookie, 'sid=abc')
+    assert.deepEqual(JSON.parse(fake.calls[0].init.body), { reward_tier: 'standard' })
+
+    globalThis.fetch = async () => jsonResponse({ already_claimed: true }, 409)
+    assert.equal((await breezeDailyClaim('sid=abc')).outcome, 'done')
+
+    globalThis.fetch = async () => jsonResponse({ detail: 'unauthorized' }, 401)
+    const expired = await breezeDailyClaim('sid=abc')
+    assert.equal(expired.outcome, 'failed')
+    assert.match(expired.message, /sign in again/)
+
+    globalThis.fetch = async () => new Response('captcha required', { status: 403 })
+    assert.equal((await breezeDailyClaim('sid=abc')).outcome, 'captcha')
+
+    globalThis.fetch = async () => jsonResponse({ claimed: false, message: 'not eligible' })
+    const ineligible = await breezeDailyClaim('sid=abc')
+    assert.equal(ineligible.outcome, 'ineligible')
+    assert.match(ineligible.message, /not eligible/)
+
+    const noCookie = await breezeDailyClaim('')
+    assert.equal(noCookie.outcome, 'failed')
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('auth 第二方法保存 API key、邮箱和 Cookie，不保存密码', async () => {
+  const original = globalThis.fetch
+  const headers = new Headers()
+  headers.append('set-cookie', 'sid=abc; Path=/')
+  const fake = recorder(() => new Response('{}', { status: 200, headers }))
+  globalThis.fetch = fake.fetch
+  try {
+    const hooks = await breezePlugin()
+    const method = hooks.auth.methods[1]
+    assert.equal(method.type, 'api')
+    assert.equal(method.keyless, true)
+    assert.deepEqual(method.prompts.map((prompt) => prompt.key), ['email', 'password', 'apiKey'])
+    assert.equal(typeof hooks.auth.checkin, 'function')
+
+    const result = await method.authorize({
+      email: 'me@example.com',
+      password: 'secret-pw',
+      apiKey: ' brz_key ',
+    })
+    assert.equal(result.type, 'success')
+    assert.equal(result.key, 'brz_key')
+    assert.equal(result.accountId, 'me@example.com')
+    assert.deepEqual(result.metadata, { email: 'me@example.com', cookie: 'sid=abc' })
+    assert.ok(!JSON.stringify(result).includes('secret-pw'))
+
+    globalThis.fetch = async () => jsonResponse({ detail: 'invalid credentials' }, 401)
+    const failed = await method.authorize({
+      email: 'me@example.com',
+      password: 'secret-pw',
+      apiKey: 'brz_key',
+    })
+    assert.equal(failed.type, 'failed')
+    assert.match(failed.error, /invalid credentials/)
+    assert.ok(!failed.error.includes('secret-pw'))
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('auth.checkin 用保存的 Cookie 领取额度', async () => {
+  const original = globalThis.fetch
+  const fake = recorder(() => jsonResponse({ claimed: true, credits_issued: 100 }))
+  globalThis.fetch = fake.fetch
+  try {
+    const hooks = await breezePlugin()
+    const result = await hooks.auth.checkin(async () => ({
+      type: 'api',
+      key: 'brz_key',
+      metadata: { cookie: 'sid=abc' },
+    }))
+    assert.equal(result.outcome, 'claimed')
+    assert.equal(result.credit, 100)
+    assert.equal(fake.calls.length, 1)
+    assert.equal(fake.calls[0].url, `${BREEZE_SITE_URL}/api/credits/daily-claim`)
+    assert.equal(fake.calls[0].init.headers.cookie, 'sid=abc')
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('auth.checkin 没有 Cookie 时不发请求', async () => {
+  const original = globalThis.fetch
+  let called = false
+  globalThis.fetch = async () => {
+    called = true
+    return jsonResponse({})
+  }
+  try {
+    const hooks = await breezePlugin()
+    const result = await hooks.auth.checkin(async () => ({
+      type: 'api',
+      key: 'brz_key',
+      metadata: {},
+    }))
+    assert.equal(result.outcome, 'ineligible')
+    assert.equal(called, false)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('auth.checkin 失败不抛到 Magpie 外层', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => {
+    throw new Error('offline')
+  }
+  try {
+    const hooks = await breezePlugin()
+    const result = await hooks.auth.checkin(async () => ({
+      type: 'api',
+      key: 'brz_key',
+      metadata: { cookie: 'sid=abc' },
+    }))
+    assert.equal(result.outcome, 'failed')
+    assert.match(result.message, /offline/)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test('插件 config 声明 breeze provider 和 audio 模型', async () => {
   const hooks = await breezePlugin()
   const config = { provider: {} }
@@ -447,7 +621,7 @@ test('auth.loader 返回 baseURL 并注入 Breeze fetch', async () => {
   }
 })
 
-test('auth.usage 用 Breeze 余额生成 Magpie window，并提示每日积分入口', async () => {
+test('auth.usage 用 Breeze 余额生成 Magpie window', async () => {
   const original = globalThis.fetch
   const fake = recorder(() => jsonResponse({ balance: 1635.6, settlement_pending: false }))
   globalThis.fetch = fake.fetch
@@ -459,7 +633,6 @@ test('auth.usage 用 Breeze 余额生成 Magpie window，并提示每日积分�
       plan: BALANCE_PLAN,
       windows: [
         { name: BALANCE_NAME, balance: 1635.6, unit: BALANCE_UNIT },
-        { name: 'Manual', display: 'breezeblue.ai/app', aside: true },
       ],
     })
     assert.equal(fake.calls[0].url, `${BREEZE_BASE_URL}/balance`)

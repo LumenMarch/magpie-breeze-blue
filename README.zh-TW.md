@@ -8,7 +8,7 @@
 - 顯示名稱：`BreezeBlue`
 - 模型：從 Breeze 的 `/v1/models` 列出（目前為 `breeze-tts-2` 和 `breeze-tts-2-multilingual`），各自為 `text` 輸入、`audio` 輸出；沒有 API 金鑰或廠商清單無法讀取（請求失敗、非 2xx、無法解析或為空）時回退到 `breeze-tts-2` 宣告
 - 介面文案：`en` / `zh` / `zh-TW` / `ja` / `de`，其他語言回退英文
-- 連網目標只有 `https://api.breeze.blue`
+- 連網目標：`https://api.breeze.blue` 和 `https://breezeblue.ai`（登入與每日簽到）
 - 圖示：`magpie.icon` 指向 BreezeBlue 官方 `https://breezeblue.ai/favicon.png`，不打包進本專案；圖示版權歸 BreezeBlue，如官方不希望第三方使用，可刪除該欄位或換回自繪圖示。
 - README 語言：`README.md`（English）、`README.zh-CN.md`、`README.zh-TW.md`、`README.ja.md`、`README.de.md`
 
@@ -22,7 +22,7 @@ magpie plugin add ./            # 本機目錄
 magpie plugin login breeze
 ```
 
-登入時填入 [Breeze API Key](https://docs.breezeblue.ai/authentication)（`brz_…`）。Key 保存在 Magpie 中，不會寫進本專案的檔案。
+只用語音時選擇 **Breeze API key**，填入 [Breeze API Key](https://docs.breezeblue.ai/authentication)（`brz_…`）。還要領取每日點數時選擇 **Breeze 帳號（模型 + 每日簽到）**，填入帳號信箱、密碼和 API Key。密碼只用於換取一次 Breeze 網站工作階段，不會被保存；Magpie 保存 API Key、信箱和該工作階段 Cookie，不會寫進本專案的檔案。
 
 ## 3. 使用 `/v1/audio/speech`
 
@@ -111,25 +111,38 @@ Breeze 回傳 `{code, detail, error}` 時，外掛保留 HTTP 狀態，並轉換
 
 `settlement_pending` 為 `true` 時，視窗會帶上 `aside: true`，避免路由把它當作會立即耗盡帳戶的額度。查詢失敗時回傳 `windows: []` 和 `error` 文字，不會把例外拋到 Magpie 外層。
 
-餘額只顯示在 Magpie 的 provider 卡片/usage 中。用量卡片還會顯示每日點數視窗，指向 [`breezeblue.ai/app`](https://breezeblue.ai/app) 手動領取。
+餘額只顯示在 Magpie 的 provider 卡片/usage 中。使用帳號方式登入後，Magpie 也可以自動領取 standard 檔每日獎勵（見 4.2）。
 
 ### 4.1 介面多語言
 
-- `Balance`、`Credits`、`Manual` 使用 Magpie 的英文規範名，Magpie 介面會按目前語言翻譯；`display` 保持語言中立的 URL。
+- `Balance`、`Credits` 使用 Magpie 的英文規範名，Magpie 介面會按目前語言翻譯。
 - `auth.methods[].labels` 提供 `zh`、`zh-TW`、`ja`、`de` 的登入文案，其他語言回退 `label` 的英文。
 - `magpie.summary` 提供 `en`、`zh`、`ja`、`de` 的外掛簡介；Magpie 的 Discover 卡片按兩位語言碼取用，`zh-TW` 會回退到 `zh`。
 
+### 4.2 每日簽到
+
+Magpie 自己的 `auth.checkin` 鉤子（OpenCode 會忽略）會用登入時保存的網站工作階段呼叫 `POST https://breezeblue.ai/api/credits/daily-claim`，領取 **standard** 檔每日獎勵。
+
+- 在 Magpie 設定裡開啟簽到開關（預設關閉）；Magpie 執行期間每個北京日詢問一次，並在帳號卡片上顯示結果。
+- 信箱和密碼只用於登入時換取工作階段 Cookie。密碼不會被保存、記錄或回傳；信箱和 Cookie 與 API Key 一起保存在 Magpie 的 `plugin-auth.json`（0600）中。
+- 只領取 standard 檔。Breeze 要求驗證碼時，外掛回傳 `captcha`，不會嘗試破解。
+- Breeze 結束工作階段後，簽到會回報失敗；用同一方式重新登入即可更新 Cookie。
+- 只用 API Key 登入的帳號仍可正常合成語音，但在改用帳號方式登入前，簽到結果為 `ineligible`。
+
 ## 5. 網路與安全
 
-- 外掛只存取 `https://api.breeze.blue`：`/v1/text-to-speech/{voice_id}`、`/v1/models` 和 `/v1/balance`。
+- 外掛只存取以下主機：
+  - `https://api.breeze.blue`：`/v1/text-to-speech/{voice_id}`、`/v1/models` 和 `/v1/balance`；
+  - `https://breezeblue.ai`：`/api/auth/email/continue`（登入）和 `/api/credits/daily-claim`（每日簽到）。
 - 自訂 `fetch` 只處理 `/v1/audio/speech`，其他路徑直接回傳 JSON 錯誤，不會轉發到 Breeze。
-- 發往 Breeze 的請求只帶 Breeze 的 `xi-api-key`；不會轉發 Magpie 收到的 `authorization` 等請求標頭。
+- 發往 `api.breeze.blue` 的請求只帶 Breeze 的 `xi-api-key`；不會轉發 Magpie 收到的 `authorization` 等請求標頭。
 - API Key 不會出現在日誌、錯誤訊息或回應內容中。
+- 帳號密碼只在登入時送往 `breezeblue.ai`，不會被保存；工作階段 Cookie 保存在 `plugin-auth.json`（0600）中，且只會送往 `breezeblue.ai`。
 - 套件本身不引入任何 npm 執行時依賴。
 
 ## 6. 相容性
 
-開發與驗證基於 Magpie `0.1.4280` 的外掛介面（`config` / `auth.loader` / `auth.usage` / `provider.models`）；更低版本未驗證。
+開發與驗證基於 Magpie `0.1.4280` 的外掛介面（`config` / `auth.loader` / `auth.usage` / `provider.models`）；更低版本未驗證。可選的每日簽到需要支援 `auth.checkin` 的 Magpie 版本；沒有該鉤子的宿主會忽略它，其餘功能不受影響。
 
 測試執行器需要 Node.js 18 或更高版本；外掛本身執行在 Magpie 的外掛宿主中。
 
